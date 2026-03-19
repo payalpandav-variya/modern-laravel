@@ -1,0 +1,36 @@
+### Create Individual Customer
+POST {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/customers
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "type": "individual",
+  "first_name": "Millie",
+  "last_name": "Dog",
+  "email": "millie@dog.com"
+}
+
+### Create Business Customer
+POST {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/customers
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "type": "business",
+  "business_name": "Yeti",
+  "last_name": "Cat",
+  "email": "Yeti@cat.com"
+}
+
+### List Customers
+GET {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/customers
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+### Search Customers by Email
+GET {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/customers?email=john
+Content-Type: application/json
+Authorization : Bearer {{apiKey}}

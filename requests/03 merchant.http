@@ -1,0 +1,18 @@
+
+### Create a Merchant (an APG Customer)
+POST {{baseUrl}}/api/v1/merchants
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "client_id": "APGM-0000001",
+  "name": "Merchento",
+  "state": "Active"
+}
+
+### LIST
+GET {{baseUrl}}/api/v1/merchants
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}

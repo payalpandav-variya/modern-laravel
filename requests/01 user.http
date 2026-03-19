@@ -1,0 +1,6 @@
+
+### Get the current user 
+GET {{baseUrl}}/api/v1/user
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}

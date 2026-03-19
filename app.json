@@ -1,0 +1,96 @@
+{
+  "name": "APGM Laravel API",
+  "description": "ACH Payment Gateway Manager API",
+  "scripts": {
+    "postdeploy": "php artisan migrate --force"
+  },
+  "addons": [
+    "heroku-postgresql:standard-0",
+    "heroku-redis:mini",
+    "advanced-scheduler:standard"
+  ],
+  "environments": {
+    "review": {
+      "addons": [
+        "heroku-postgresql:essential-0",
+        "heroku-redis:mini"
+      ],
+      "env": {
+        "APP_ENV": "development",
+        "APP_DEBUG": "false",
+        "LOG_LEVEL": "debug",
+        "LOG_CHANNEL": "stderr",
+        "REDIS_SSL_VERIFY": "false"
+      }
+    }
+  },
+  "env": {
+    "APP_ENV": {
+      "description": "Application environment",
+      "value": "production"
+    },
+    "APP_KEY": {
+      "description": "Application encryption key",
+      "value": "base64:2EH8R0EPUNxoVGuL4BvDLyGn8UpVUV80wxv+o4UAqYg="
+    },
+    "APP_DEBUG": {
+      "description": "Enable debug mode",
+      "value": "false"
+    },
+    "DB_CONNECTION": {
+      "description": "Database connection driver",
+      "value": "pgsql"
+    },
+    "QUEUE_CONNECTION": {
+      "description": "Queue connection driver",
+      "value": "redis"
+    },
+    "CACHE_STORE": {
+      "description": "Cache store driver",
+      "value": "redis"
+    },
+    "SESSION_DRIVER": {
+      "description": "Session driver",
+      "value": "redis"
+    },
+    "PAYLIANCE_PRODUCTION_API_URL": {
+      "description": "Payliance production API base URL",
+      "value": "https://api.payliance.com"
+    },
+    "PAYLIANCE_STAGING_API_URL": {
+      "description": "Payliance staging/sandbox API base URL",
+      "value": "https://staging.api.payliance.com"
+    },
+    "PAYLIANCE_SCHEDULE_TIME": {
+      "description": "Time to run daily settlement (HH:MM in PAYLIANCE_SCHEDULE_TIMEZONE)",
+      "value": "19:00"
+    },
+    "PAYLIANCE_SCHEDULE_TIMEZONE": {
+      "description": "Timezone for settlement schedule",
+      "value": "America/New_York"
+    },
+    "PAYLIANCE_RETRY_BACKOFF": {
+      "description": "Seconds between retry attempts for failed gateway fetches",
+      "value": "3600"
+    },
+    "LOG_CHANNEL": {
+      "description": "Log output channel - stderr outputs to Heroku logs and terminal",
+      "value": "stderr"
+    }
+  },
+  "formation": {
+    "web": {
+      "quantity": 1,
+      "size": "basic"
+    },
+    "worker": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  },
+  "buildpacks": [
+    {
+      "url": "heroku/php"
+    }
+  ]
+}

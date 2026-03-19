@@ -1,0 +1,16 @@
+### Create Transaction
+POST {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/customers/01kchmth10kzrvmp9vskvyr8cr/transactions
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "amount": 1000,
+  "transaction_type": "debit",
+  "payment_method" : {
+      "payment_type": "ACH",
+      "account_type": "checking",
+      "account_number": "111111113",
+      "routing_number": "071025661"
+  }
+}

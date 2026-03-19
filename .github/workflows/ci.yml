@@ -1,0 +1,119 @@
+name: Build and Deploy
+
+permissions:
+  id-token: write # Needed for OIDC role assumption for AWS
+  contents: read # Limits the GITHUB_TOKEN to read-only access
+
+env:
+  PHP_VERSION: 8.4
+  AWS_REGION: ca-central-1
+  WEB_REPO: laravel-nginx # ECR repo for web/nginx
+  PHP_REPO: laravel-php-fpm # ECR repo for PHP-FPM
+  PIPELINE_NAME: ecs-laravel-nginx # Code pipeline name , although this will not be required
+  ARTIFACT_BUCKET: code-artifact-apg # S3 bucket for artifact storage - Added by Alok
+  SCHEDULER_REPO: laravel-scheduler
+
+on: [push]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest #Uses an Ubuntu Linux VM to run all the steps.
+
+    steps:
+      - uses: actions/checkout@v4 #Pulls the latest code from the repository.
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, pdo, postgres, sqlite3
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer Dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Generate application key
+        run: cp .env.example .env && php artisan key:generate
+
+      - name: Code Formatting
+        run: ./vendor/bin/pint --test
+
+      - name: Integration Tests
+        run: php artisan test --testsuite=Integration --parallel --stop-on-failure
+
+      - name: Artisan Tests
+        run: php artisan test --testsuite=Artisan --parallel --stop-on-failure
+
+      - name: Feature Tests
+        run: php artisan test --testsuite=Feature --parallel --stop-on-failure
+
+  # Below steps are for building the images on github
+  # and then pushing them into ECR repo , post the images are pushed in ECR
+  # we are gonna push zip artifact contianing imagedefinitions.json file into an s3 bucket which will trigger
+  # our code pipeline to deploy the images in ECS fargate cluster as a service
+
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::157683378276:role/GitHubActionRole
+          aws-region: ca-central-1
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag & push images with docker-compose
+        run: |
+          IMAGE_TAG=${GITHUB_SHA::12}
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+
+          # Build all services defined in docker-compose.yml
+          docker compose build
+
+          # Tag and push web (nginx)
+          WEB_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$WEB_REPO
+          docker tag web:latest $WEB_URI:$IMAGE_TAG
+          docker push $WEB_URI:$IMAGE_TAG
+
+          # Tag and push php-fpm (laravel app)
+          PHP_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$PHP_REPO
+          docker tag php-fpm:latest $PHP_URI:$IMAGE_TAG
+          docker push $PHP_URI:$IMAGE_TAG
+
+          # Tag and push scheduler (laravel scheduler)
+          SCH_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$SCHEDULER_REPO
+          docker tag php-fpm:latest $SCH_URI:latest
+          docker push $SCH_URI:latest
+
+          # Create imagedefinitions.json (for ECS deployment)
+          echo "[{\"name\":\"web\",\"imageUri\":\"$WEB_URI:$IMAGE_TAG\"},{\"name\":\"php-fpm\",\"imageUri\":\"$PHP_URI:$IMAGE_TAG\"}]" > imagedefinitions.json
+
+          # Create imagedefinitions-worker.json (for worker service deployment)
+          echo "[{\"name\":\"worker-node\",\"imageUri\":\"$PHP_URI:$IMAGE_TAG\"}]" > imagedefinitions-worker.json
+
+
+      - name: Upload imagedefinitions.json to S3
+        run: |
+          zip artifact.zip imagedefinitions.json
+          aws s3 cp artifact.zip s3://$ARTIFACT_BUCKET/apgm_api/artifact.zip
+
+          zip artifact-worker.zip imagedefinitions-worker.json
+          aws s3 cp artifact-worker.zip s3://$ARTIFACT_BUCKET/apgm_api/worker-node-api/artifact.zip
+
+      #- name: Trigger CodePipeline
+      #  run: |
+      #    aws codepipeline start-pipeline-execution --name $PIPELINE_NAME

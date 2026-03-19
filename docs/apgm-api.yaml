@@ -1,0 +1,3579 @@
+openapi: 3.0.3
+info:
+  title: APG Modern API
+  version: 1.0.0
+  description: API documentation for APG Modern
+servers:
+  - url: https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Application health check
+      description: >
+        Use this endpoint to verify that the application is running correctly.
+        Returns a simple status indicating the health of the system.
+        No authentication is required to access this endpoint.
+      tags:
+        - Health
+      # No auth required for this endpoint
+      security: []
+      # Optional: indicate request headers
+      responses:
+        "200":
+          description: The application is running correctly
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+                    description: Overall status of the application
+                    example: healthy
+
+  /user:
+    get:
+      summary: Get authenticated user
+      description: |
+        Returns details of the currently authenticated user associated with the
+        API key provided in the Authorization Bearer token.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may access this endpoint.
+        - **MerchantAdmin**: may access this endpoint.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Uses **Sanctum** authentication
+        - Returns the authenticated user tied to the API key
+        - Response includes user details such as ID and role
+        - Returns **200** on success
+        - Returns **401** if the API key is missing or invalid
+      operationId: getUser
+      tags:
+        - User
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Successful response with user user associated with the provided API Key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResource"
+              example:
+                data:
+                  id: "01k5s66g7f7z06km2srchwcpt1"
+                  role: "MerchantAdmin"
+                  created_at: "2025-09-22T17:05:31.000000Z"
+                  updated_at: "2025-09-22T17:05:31.000000Z"
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+
+  /users:
+    post:
+      summary: Create a new user
+      description: |
+        Creates a new user and returns the user details along with a newly generated
+        API key.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create new users.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Requires a valid Bearer token with **GlobalSuperAdmin** permissions
+        - Creates a new user with the specified role
+        - Generates and returns an API key scoped to the user’s role
+        - Returns **200** with user details and API key
+        - Returns **401** if the API key is missing or invalid
+        - Returns **403** if the authenticated user lacks permission
+
+        **Validation rules**
+        - `role`: required, must be a valid user role
+        - Invalid request data returns **422 Unprocessable Entity**
+      operationId: createUser
+      tags:
+        - User
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreIdentityRequest"
+      responses:
+        "200":
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsersResource"
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - this action is unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_role:
+                  summary: Role is missing
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      role:
+                        - "The role field is required."
+
+                invalid_role:
+                  summary: Invalid role provided
+                  value:
+                    message: "The selected role is invalid."
+                    errors:
+                      role:
+                        - "The selected role is invalid."
+  /merchants:
+    get:
+      summary: List all merchants
+      description: |
+        Returns a paginated list of merchants visible to the authenticated user.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may list **all merchants**.
+        - **MerchantAdmin**: may list **only merchants they are assigned to**.
+        - **Unauthenticated** users receive **401**.
+
+        **Query behavior**
+        - Results are ordered by **latest first** (`id` descending)
+        - Pagination uses the `page` query parameter
+        - Page size is fixed at **25** items
+        - If the requested page exceeds the total number of pages, an **empty data array** is returned
+        - Returns **200** with paginated merchant data
+        - Returns **403** if access is forbidden
+
+        **Validation rules**
+        - `page`: integer, min 1
+      operationId: getMerchants
+      tags:
+        - Merchants
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: The page number to retrieve (starts from 1)
+          required: false
+          schema:
+            type: integer
+            example: 1
+            minLength: 1
+      responses:
+        "200":
+          description: Merchants listed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantCollectionResponse"
+              examples:
+                default:
+                  summary: Default reverse-chronological (page 1, size 25)
+                  value:
+                    current_page: 1
+                    data:
+                      - id: "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+                        client_id: "APG-00123"
+                        name: "Acme Corp"
+                        state: "Inactive"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                      - id: "01K2A3B4C5D6E7F8G9H0J1K2L4"
+                        client_id: "APG-00124"
+                        name: "Polar Coffee"
+                        state: "Active"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                    first_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=1"
+                    last_page: 3
+                    last_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=3"
+                    next_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=2"
+                    prev_page_url: null
+                    path: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants"
+                    per_page: 25
+                    from: 1
+                    to: 25
+                    total: 56
+                    links:
+                      - url: null
+                        label: "&laquo; Previous"
+                        active: false
+                        page: null
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=1"
+                        label: "1"
+                        active: true
+                        page: 1
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=2"
+                        label: "2"
+                        active: false
+                        page: 2
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=3"
+                        label: "3"
+                        active: false
+                        page: 3
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=2"
+                        label: "Next &raquo;"
+                        active: false
+                        page: 2
+
+                no_merchants:
+                  summary: No merchants available
+                  value:
+                    current_page: 1
+                    data: []
+                    first_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=1"
+                    last_page: 1
+                    last_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=1"
+                    next_page_url: null
+                    prev_page_url: null
+                    path: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants"
+                    per_page: 25
+                    from: null
+                    to: null
+                    total: 0
+                    links:
+                      - url: null
+                        label: "&laquo; Previous"
+                        active: false
+                        page: null
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants?page=1"
+                        label: "1"
+                        active: true
+                        page: 1
+                      - url: null
+                        label: "Next &raquo;"
+                        active: false
+                        page: null
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+    post:
+      summary: Create a new merchant
+      description: |
+        Creates a new merchant in the system and returns its full data.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create merchants.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Validates required fields in the request body
+        - `client_id` must be unique and follow the format **`APG-XXXXX`** (5 digits)
+        - `state` must be a valid **MerchantStatus** value
+        - Returns **201** with the newly created merchant wrapped in a `data` object
+
+        **Validation rules**
+        - `client_id`: required, unique, max 9 characters, format `APG-XXXXX`
+        - `name`: required, name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        - `state`: required, must be a valid MerchantStatus
+        - Invalid request data returns **422 Unprocessable Entity**
+
+      operationId: createMerchant
+      tags:
+        - Merchants
+      security:
+        - bearerAuth: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreMerchantRequest"
+      responses:
+        "201":
+          description: Merchant created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantResponse"
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - this action is unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Required fields are missing
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      client_id:
+                        - "The client id field is required."
+                      name:
+                        - "The name field is required."
+                      state:
+                        - "The state field is required."
+
+                invalid_client_id:
+                  summary: Client ID format or uniqueness invalid
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      client_id:
+                        - "The client id has already been taken."
+                        - "Client ID must follow the format APG-XXXXX (5 digits)."
+
+                invalid_state:
+                  summary: Invalid state value
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      state:
+                        - "The selected state is invalid."
+
+  /merchants/{merchant}:
+    get:
+      summary: Get a single merchant
+      description: |
+        Returns a single merchant resource for the specified merchant ID.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may access **any merchant**.
+        - **MerchantAdmin**: may access **only merchants assigned to them**.
+        - **MerchantAdmin** accessing an unassigned merchant returns **404**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Returns **200** on success with the merchant wrapped in a `data` object
+        - Returns **404** if the merchant does not exist or not accessible
+
+      tags: [Merchants]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          description: ULID of the merchant
+          schema:
+            type: string
+            format: ulid
+      responses:
+        "200":
+          description: Merchant retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantResponse"
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+    patch:
+      summary: Update an existing merchant
+      description: |
+        Updates an existing merchant and returns its full data.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may update **any merchant**.
+        - **MerchantAdmin**: may update **only merchants assigned to them**.
+        - **MerchantAdmin** accessing an unassigned merchant returns **404**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Validates only the provided fields in the request body (`sometimes` validation)
+        - `client_id` must be unique and follow the format **`APG-XXXXX`** (5 digits)
+        - `state` must be a valid **MerchantStatus** value
+        - Returns **200** with the updated merchant wrapped in a `data` object
+        - Returns **422** if validation fails
+        - Returns **404** if the merchant does not exist or not accessible
+
+        **Validation rules**
+        - `client_id`: sometimes, unique, max 9 characters, format `APG-XXXXX`
+        - `name`: sometimes, string, name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        - `state`: sometimes, must be a valid MerchantStatus
+      tags: [Merchants]
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          description: ULID of the merchant to update
+          schema:
+            type: string
+            format: ulid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreMerchantRequest"
+      responses:
+        "200":
+          description: Merchant updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantResponse"
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Required fields are missing
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      client_id:
+                        - "The client id field is required."
+                      name:
+                        - "The name field is required."
+                      state:
+                        - "The state field is required."
+
+                invalid_client_id:
+                  summary: Client ID format or uniqueness invalid
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      client_id:
+                        - "The client id has already been taken."
+                        - "Client ID must follow the format APG-XXXXX (5 digits)."
+
+                invalid_state:
+                  summary: Invalid state value
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      state:
+                        - "The selected state is invalid."
+
+  /merchants/users:
+    post:
+      summary: Associate an user with a merchant
+      description: |
+        Creates an association between a user and a merchant, allowing the user
+        (for example, a MerchantAdmin) to interact with the specified merchant
+        and perform merchant-scoped actions.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create merchant-user associations.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Requires a valid Bearer token with **GlobalSuperAdmin** permissions
+        - Both `merchant_id` and `user_id` are required
+        - The provided merchant and user must exist
+        - Creates a link between the user and merchant
+        - Returns **200** with the associated user and merchant data
+        - Returns **401** if the API key is missing or invalid
+        - Returns **403** if the authenticated user lacks permission
+        - Returns **422** if validation fails
+
+        **Validation rules**
+        - `merchant_id`: required, must exist in merchants table
+        - `user_id`: required, must exist in users table
+      operationId: associateMerchantUser
+      tags:
+        - MerchantsUsers
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreMerchantsUsersRequest"
+      responses:
+        "200":
+          description: Association created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantsUsersResponse"
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - this action is unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_required_fields:
+                  summary: Missing merchant_id and user_id
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      merchant_id:
+                        - "The merchant id field is required."
+                      user_id:
+                        - "The user id field is required."
+
+                merchant_or_user_not_found:
+                  summary: Merchant or user does not exist
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      merchant_id:
+                        - "The selected merchant id is invalid."
+                      user_id:
+                        - "The selected user id is invalid."
+  /merchants/{merchant}/customers:
+    get:
+      summary: List customers for a merchant
+      description: |
+        Returns a paginated list of customers for the specified merchant (25 per page by default).
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may list customers for **any merchant**.
+        - **MerchantAdmin**: may list customers **only for merchants they are assigned to**.
+        - **MerchantAdmin** accessing customers for unassigned merchants returns **404**.
+        - **Unauthenticated** users receive **401**.
+
+        **Query behavior**
+        - Results are ordered by **latest first** (`id` descending)
+        - Pagination is fixed at **25 items per page**
+        - Supports `page` query parameter
+        - Supports **partial/fuzzy search** with the `search` query parameter:
+            - Matches **case-insensitively** against `first_name`, `last_name`, `email`, and `business_name`.
+            - Uses `LIKE` with `%search%` (search string can match anywhere within the field).
+            - Empty or missing `search` parameter returns all customers without filtering.
+        - Supports sorting combined with pagination and search
+        - If the requested page exceeds total pages, an **empty `data` array** is returned
+        - Returns **200** with paginated customer data
+        - Returns **403** if access is forbidden
+        - Returns **404** if the merchant does not exist or is inaccessible
+
+      operationId: listCustomers
+      tags: [Customers]
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Sort"
+      responses:
+        "200":
+          description: Customers listed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResource"
+              examples:
+                default:
+                  summary: Page 2, size 2, email partial, sort email asc
+                  value:
+                    current_page: 2
+                    data:
+                      - id: 01HB5J3K5KZP72GEX1ZAXP0C5R
+                        merchant_id: 01HB5J2QK5NKZ72YEXT7A12CD4
+                        type: business
+                        business_name: Acme Corporation
+                        email: contact@acme.com
+                        phone: "+18001234567"
+                        street_1: 123 Elm Street
+                        street_2: Suite 400
+                        city: Springfield
+                        state_province: IL
+                        country: USA
+                        postal_code: "62704"
+                        created_at: 2025-09-22T17:05:31.000000Z
+                        updated_at: 2025-09-22T17:05:31.000000Z
+                      - id: 01HB5J4K6KZP72YEXT7C3XZB12
+                        merchant_id: 01HB5J2QK5NKZ72YEXT7A12
+                        type: individual
+                        first_name: Jane
+                        last_name: Doe
+                        email: jane.doe@example.com
+                        phone: "+16475550123"
+                        street_1: 456 Oak Avenue
+                        street_2: Apt 12B
+                        city: Toronto
+                        state_province: ON
+                        country: Canada
+                        postal_code: "M5H 2N2"
+                        created_at: 2025-09-22T17:05:31.000000Z
+                        updated_at: 2025-09-22T17:05:31.000000Z
+                    first_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=1"
+                    last_page: 47
+                    last_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=47"
+                    next_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=3"
+                    prev_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=1"
+                    path: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers"
+                    per_page: 2
+                    from: 3
+                    to: 4
+                    total: 93
+                    links:
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=1"
+                        label: "1"
+                        active: false
+                        page: 1
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=2"
+                        label: "2"
+                        active: true
+                        page: 2
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=3"
+                        label: "3"
+                        active: false
+                        page: 3
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01HB5J2QK5NKZ72YEXT7A12CD4/customers?page=3"
+                        label: "Next &raquo;"
+                        active: false
+                        page: 3
+                      - url: null
+                        label: "&laquo; Previous"
+                        active: false
+                        page: null
+
+                reverse_chronological:
+                  summary: Default reverse-chronological (page 1, size 2)
+                  value:
+                    current_page: 1
+                    data:
+                      - id: "01K1BX9PZ6V8WJ0C1A2B3C4D5E"
+                        merchant_id: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+                        type: "individual"
+                        first_name: "Alex"
+                        last_name: "Ng"
+                        email: "alex.ng@example.com"
+                        phone: "+12025550111"
+                        street_1: "10 King St"
+                        street_2: null
+                        city: "Halifax"
+                        state_province: "NS"
+                        country: "Canada"
+                        postal_code: "B3J 3X1"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                      - id: "01K1BX7R5MZ4Q2N7P8Q9R0S1T2"
+                        merchant_id: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+                        type: "business"
+                        business_name: "Polar Coffee Ltd."
+                        email: "orders@polar.coffee"
+                        phone: "+19025550123"
+                        street_1: "200 Water St"
+                        street_2: "Unit 5"
+                        city: "St. John’s"
+                        state_province: "NL"
+                        country: "Canada"
+                        postal_code: "A1C 1B7"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                    first_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers?page=1"
+                    last_page: 47
+                    last_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers?page=47"
+                    next_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers?page=2"
+                    prev_page_url: null
+                    path: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers"
+                    per_page: 2
+                    from: 1
+                    to: 2
+                    total: 93
+                    links:
+                      - url: null
+                        label: "&laquo; Previous"
+                        page: null
+                        active: false
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers?page=1"
+                        label: "1"
+                        page: 1
+                        active: true
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers?page=2"
+                        label: "2"
+                        page: 2
+                        active: false
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/.../customers?page=2"
+                        label: "Next &raquo;"
+                        page: 2
+                        active: false
+
+                search_sort:
+                  summary: with email search and sort by email asc (page 3, size 2)
+                  value:
+                    current_page: 3
+                    data:
+                      - id: "01HB5J8F4Z7K72YEXT7P9XYA21"
+                        merchant_id: "01HB5J2QK5NKZ72YEXT7A12CD4"
+                        type: "business"
+                        business_name: "Candela Home"
+                        email: "andrew.cho@candela.io"
+                        phone: "+18005550111"
+                        street_1: "12 Harbour Road"
+                        street_2: "Suite 200"
+                        city: "Vancouver"
+                        state_province: "BC"
+                        country: "Canada"
+                        postal_code: "V6B 1A1"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                      - id: "01HB5J9K6KZP72YEXT7C3XZB34"
+                        merchant_id: "01HB5J2QK5NKZ72YEXT7A12CD4"
+                        type: "individual"
+                        first_name: "Angela"
+                        last_name: "Park"
+                        email: "angela@candleshop.ca"
+                        phone: "+16475552345"
+                        street_1: "456 Oak Avenue"
+                        street_2: "Unit 3"
+                        city: "Toronto"
+                        state_province: "ON"
+                        country: "Canada"
+                        postal_code: "M5H 2N2"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                    first_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=1"
+                    last_page: 10
+                    last_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=10"
+                    next_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=4"
+                    prev_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=2"
+                    path: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers"
+                    per_page: 2
+                    from: 5
+                    to: 6
+                    total: 20
+                    links:
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=2"
+                        label: "&laquo; Previous"
+                        active: false
+                        page: 2
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=1"
+                        label: "1"
+                        active: false
+                        page: 1
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=2"
+                        label: "2"
+                        active: false
+                        page: 2
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=3"
+                        label: "3"
+                        active: true
+                        page: 3
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=4"
+                        label: "Next &raquo;"
+                        active: false
+                        page: 4
+
+                search_no_matches:
+                  summary: Search query returns no matches (empty page 1)
+                  value:
+                    current_page: 1
+                    data: []
+                    first_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=1"
+                    last_page: 1
+                    last_page_url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=1"
+                    next_page_url: null
+                    prev_page_url: null
+                    path: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers"
+                    per_page: 10
+                    from: null
+                    to: null
+                    total: 0
+                    links:
+                      - url: null
+                        label: "&laquo; Previous"
+                        active: false
+                        page: null
+                      - url: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/customers?page=1"
+                        label: "1"
+                        active: true
+                        page: 1
+                      - url: null
+                        label: "Next &raquo;"
+                        active: false
+                        page: null
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant not found or access denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+
+    post:
+      tags:
+        - Customers
+      summary: Create a new customer for a merchant
+      description: |
+        Creates a new customer for a merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create a customer for **any merchant**.
+        - **MerchantAdmin**: may create a customer **only for merchants they are assigned to**.
+        - **MerchantAdmin** attempting to create a customer for an unassigned merchant returns **404**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - `type` must be either **business** or **individual**
+        - **Business** customers require `business_name`
+        - **Individual** customers require `last_name`
+        - Address fields are optional but must be complete if provided
+        - `email` must be unique for the merchant if provided
+        - Returns **201** with the newly created customer wrapped in `data`
+        - Returns **422** for validation errors
+        - Returns **404** if the merchant does not exist or is inaccessible
+
+        **Validation rules**
+        - `type`: required, must be either `business` or `individual`
+        - `business_name`: required if type is `business`, business name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        - `last_name`: required if type is `individual`, last name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        - `street_1`, `street_2`, `city`, `state_province`, `country`, `postal_code`: optional, but if one address field is provided, all must be complete
+        - `phone`: optional, max 20 characters
+        - `email`: optional, must be unique per merchant
+        - `first_name`: optional, first name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+
+      operationId: createCustomer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          description: ULID of the merchant
+          schema:
+            type: string
+            format: ulid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/StoreBusinessCustomerRequest"
+                - $ref: "#/components/schemas/StoreIndividualCustomerRequest"
+            examples:
+              business:
+                summary: Business customer request
+                value:
+                  type: business
+                  business_name: Acme Corporation
+                  email: contact@acme.com
+                  phone: "+18001234567"
+                  street_1: 123 Elm Street
+                  street_2: Suite 400
+                  city: Springfield
+                  state_province: IL
+                  country: USA
+                  postal_code: "62704"
+              individual:
+                summary: Individual customer request
+                value:
+                  type: individual
+                  first_name: Jane
+                  last_name: Doe
+                  email: jane.doe@example.com
+                  phone: "+16475550123"
+                  street_1: 456 Oak Avenue
+                  street_2: Apt 12B
+                  city: Toronto
+                  state_province: ON
+                  country: Canada
+                  postal_code: "M5H 2N2"
+
+      responses:
+        "201":
+          description: Customer successfully created
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/BusinessCustomerResponse"
+                  - $ref: "#/components/schemas/IndividualCustomerResponse"
+              examples:
+                business:
+                  summary: Business customer response
+                  value:
+                    data:
+                      id: 01HB5J3K5KZP72GEX1ZAXP0C5R
+                      merchant_id: 01HB5J2QK5NKZ72YEXT7A12CD4
+                      type: business
+                      business_name: Acme Corporation
+                      email: contact@acme.com
+                      phone: "+18001234567"
+                      street_1: 123 Elm Street
+                      street_2: Suite 400
+                      city: Springfield
+                      state_province: IL
+                      country: USA
+                      postal_code: "62704"
+                      created_at: 2025-09-22T17:05:31.000000Z
+                      updated_at: 2025-09-22T17:05:31.000000Z
+                individual:
+                  summary: Individual customer response
+                  value:
+                    data:
+                      id: 01HB5J4K6KZP72YEXT7C3XZB12
+                      merchant_id: 01HB5J2QK5NKZ72YEXT7A12CD4
+                      type: individual
+                      first_name: Jane
+                      last_name: Doe
+                      email: jane.doe@example.com
+                      phone: "+16475550123"
+                      street_1: 456 Oak Avenue
+                      street_2: Apt 12B
+                      city: Toronto
+                      state_province: ON
+                      country: Canada
+                      postal_code: "M5H 2N2"
+                      created_at: 2025-09-22T17:05:31.000000Z
+                      updated_at: 2025-09-22T17:05:31.000000Z
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Required fields are missing
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      type:
+                        - "The type field is required."
+                      last_name:
+                        - "The last name field is required when type is individual."
+                      business_name:
+                        - "The business name field is required when type is business."
+                      street_1:
+                        - "The street 1 field is required when street 2 / city / state province / country / postal code is present."
+                      city:
+                        - "The city field is required when street 1 is present."
+                      state_province:
+                        - "The state province field is required when street 1 is present."
+                      country:
+                        - "The country field is required when street 1 is present."
+                      postal_code:
+                        - "The postal code field is required when street 1 is present."
+                email_taken:
+                  summary: Email already exists for merchant
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      email:
+                        - "The email has already been taken."
+                invalid_type:
+                  summary: Invalid customer type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      type:
+                        - "The selected type is invalid."
+        "404":
+          description: Merchant not found or access denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+  /merchants/{merchant}/customers/{customer}:
+    get:
+      summary: Get a single customer for a merchant
+      description: |
+        Returns a single customer resource for the specified merchant and customer ID.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may view customers for **any merchant**.
+        - **MerchantAdmin**: may view customers **only for merchants they are assigned to**.
+        - **MerchantAdmin** accessing customers for unassigned merchants returns **404**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Returns **200** with the requested customer wrapped in `data`
+        - Returns **404** if the merchant or customer does not exist or not accessible
+      tags: [Customers]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          description: ULID of the merchant
+          schema:
+            type: string
+            format: ulid
+        - name: customer
+          in: path
+          required: true
+          description: ULID of the customer to retrieve
+          schema:
+            type: string
+            format: ulid
+      responses:
+        "200":
+          description: Customer retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResource"
+              examples:
+                individual:
+                  summary: Individual customer
+                  value:
+                    data:
+                      id: 01HB5J4K6KZP72YEXT7C3XZB12
+                      merchant_id: 01HB5J2QK5NKZ72YEXT7A12CD4
+                      type: individual
+                      first_name: Jane
+                      last_name: Doe
+                      email: jane.doe@example.com
+                      phone: "+16475550123"
+                      street_1: 456 Oak Avenue
+                      street_2: Apt 12B
+                      city: Toronto
+                      state_province: ON
+                      country: Canada
+                      postal_code: "M5H 2N2"
+                      created_at: 2025-09-22T17:05:31.000000Z
+                      updated_at: 2025-09-22T17:05:31.000000Z
+                business:
+                  summary: Business customer
+                  value:
+                    data:
+                      id: 01HB5J3K5KZP72GEX1ZAXP0C5R
+                      merchant_id: 01HB5J2QK5NKZ72YEXT7A12CD4
+                      type: business
+                      business_name: Acme Corporation
+                      email: contact@acme.com
+                      phone: "+18001234567"
+                      street_1: 123 Elm Street
+                      street_2: Suite 400
+                      city: Springfield
+                      state_province: IL
+                      country: USA
+                      postal_code: "62704"
+                      created_at: 2025-09-22T17:05:31.000000Z
+                      updated_at: 2025-09-22T17:05:31.000000Z
+        "401":
+          description: Unauthorized - invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant or customer not found, or access denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k5s6gm7yy5npyjmdt7s83stcs"
+
+  /merchants/{merchant}/gateways:
+    get:
+      tags:
+        - Gateways
+      summary: List gateways for a merchant
+      description: |
+        Retrieves a list of gateways belonging to the specified merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may list gateways for **any merchant**.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - `payment_type` (optional): filter by payment type (e.g., `ACH`)
+        - `status` (optional): filter by gateway status (e.g., `active`, `inactive`, `sandbox`)
+        - Filters can be combined, e.g., `?payment_type=ACH&status=active`
+        - Returns **200** with a list of gateways wrapped in `data`
+        - Returns **404** if the merchant does not exist
+
+        **Validation rules**
+        - `payment_type`: optional, must match a valid GatewayPaymentType if provided
+        - `status`: optional, must match a valid GatewayStatus if provided
+
+      operationId: listGateways
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Merchant ULID
+        - name: payment_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ACH]
+          description: Filter gateways by payment type
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, inactive, sandbox]
+          description: Filter gateways by status
+      responses:
+        "200":
+          description: Successful response with a list of gateways
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Gateway"
+              examples:
+                success:
+                  summary: List of gateways
+                  value:
+                    data:
+                      - id: "01J8Z6TKGSV7XH2GQ0E8C4WQ0M"
+                        merchant_id: "01J8Z6T95P1YQ8GQW8R2M9Z8A1"
+                        payment_type: "ACH"
+                        gateway_adapter: "Payliance"
+                        status: "active"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                        deleted_at: null
+                      - id: "01J8Z6V5P5X8YH3KQ1F9D7Z9B2"
+                        merchant_id: "01J8Z6T95P1YQ8GQW8R2M9Z8A1"
+                        payment_type: "ACH"
+                        gateway_adapter: "In-house"
+                        status: "inactive"
+                        created_at: "2025-09-22T17:05:31.000000Z"
+                        updated_at: "2025-09-22T17:05:31.000000Z"
+                        deleted_at: null
+        "401":
+          description: Unauthorized - user not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - this action is unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Merchant not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+    post:
+      tags:
+        - Gateways
+      summary: Create a new gateway for a merchant
+      description: |
+        Creates a new payment gateway for the specified merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create gateways for **any merchant**.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Only one **active or sandbox** gateway is allowed per payment type per merchant
+        - Merchants may have multiple gateways with different payment types or inactive statuses
+        - If an active or sandbox gateway already exists for the given payment type, the request is rejected with a validation error
+        - Requires a valid Bearer token with **GlobalSuperAdmin** permissions
+        - Validates `payment_type`, `gateway_adapter`, `credentials`, and `status`
+        - Returns **201** with the newly created gateway wrapped in a `data` object
+        - Returns **422** if validation fails
+        - Returns **404** if the merchant does not exist or is inaccessible
+
+        **Validation rules**
+        - `payment_type`: required, must be a valid GatewayPaymentType
+        - `gateway_adapter`: required, string, max 100 characters, Gateway adapter can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        - `credentials`: required, array
+        - `credentials.api_key`: required, string
+        - `status`: required, must be a valid GatewayStatus, prohibited if an active or sandbox gateway already exists for the same payment type
+      operationId: createGateway
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreGatewayRequest"
+            examples:
+              ach_gateway:
+                summary: ACH gateway creation
+                value:
+                  payment_type: ACH
+                  gateway_adapter: Payliance
+                  credentials:
+                    api_key: "pk_live_1234567890abcdef"
+                  status: Active
+      responses:
+        "201":
+          description: Gateway successfully created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GatewayStoreResource"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Required fields are missing
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_type:
+                        - "The payment type field is required."
+                      gateway_adapter:
+                        - "The gateway adapter field is required."
+                      credentials:
+                        - "The credentials field is required."
+                      credentials.api_key:
+                        - "The credentials.api key field is required."
+                      status:
+                        - "The status field is required."
+                invalid_payment_type_or_status:
+                  summary: Invalid payment type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_type:
+                        - "The selected payment type is invalid."
+                      status:
+                        - "The selected status is invalid."
+                duplicate_active_gateway:
+                  summary: Active gateway already exists for payment type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      status:
+                        - "An active or sandbox gateway for this payment type already exists for this merchant."
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Merchant not found or access denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+
+  /merchants/{merchant}/gateways/{gateway}:
+    patch:
+      tags:
+        - Gateways
+      summary: Update an existing gateway for a merchant
+      description: |
+        Updates the details of a specific gateway for a given merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may update any gateway.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Only one active gateway per payment type per merchant.
+        - Merchants may have multiple gateways with different statuses.
+        - Returns **200** with the updated gateway wrapped in `data`.
+        - Returns **422** if validation fails (e.g., active gateway conflict, invalid fields).
+        - Returns **404** if the merchant or gateway does not exist or is inaccessible.
+        - Returns **403** if the user is not authorized.
+        - Returns **401** if the API key is missing or invalid.
+
+        **Validation rules**
+        - `payment_type`: sometimes, must be a valid GatewayPaymentType
+        - `gateway_adapter`: sometimes, required if present, string, max 100, Gateway adapter can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        - `credentials`: sometimes, array, minimum 1 item if provided
+        - `credentials.api_key`: sometimes, required if `credentials` is provided
+        - `status`: sometimes, must be a valid GatewayStatus, prohibited if it would result in multiple active/sandbox gateways for the same type
+
+      operationId: updateGateway
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+        - name: gateway
+          in: path
+          required: true
+          description: ULID of the gateway
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreGatewayRequest"
+            examples:
+              ach_gateway_update:
+                summary: Update ACH gateway credentials or status
+                value:
+                  payment_type: ACH
+                  gateway_adapter: Payliance
+                  credentials:
+                    api_key: "pk_live_updated123456"
+                  status: Active
+      responses:
+        "200":
+          description: Gateway successfully updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GatewayResource"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Required fields are missing
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_type:
+                        - "The payment type field is required."
+                      gateway_adapter:
+                        - "The gateway adapter field is required."
+                      credentials:
+                        - "The credentials field is required."
+                      credentials.api_key:
+                        - "The credentials.api key field is required."
+                      status:
+                        - "The status field is required."
+                invalid_payment_type_or_status:
+                  summary: Invalid payment type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_type:
+                        - "The selected payment type is invalid."
+                      status:
+                        - "The selected status is invalid."
+                duplicate_active_gateway:
+                  summary: Active gateway already exists for payment type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      status:
+                        - "An active or sandbox gateway for this payment type already exists for this merchant."
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Merchant or Gateway not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                gateway_not_found:
+                  value:
+                    message: "No query results for model [Gateway] 01k5s6gm7yy5npyjmdt7s83stcs"
+    get:
+      summary: View a specific gateway for a merchant
+      description: |
+        Retrieves details of a specific gateway for the specified merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may view any gateway.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Returns **200** with the gateway wrapped in `data`.
+        - Returns **404** if the merchant or gateway does not exist or is inaccessible.
+        - Access is restricted to gateways belonging to the specified merchant.
+
+        **Validation rules**
+        - `merchant`: required, must be a valid merchant ULID
+        - `gateway`: required, must be a valid gateway ULID that belongs to the merchant
+
+      operationId: getGateway
+      tags:
+        - Gateways
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          description: ULID of the merchant
+          schema:
+            type: string
+        - name: gateway_id
+          in: path
+          required: true
+          description: ULID of the gateway
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully retrieved gateway details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GatewayResource"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Merchant or Gateway not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                gateway_not_found:
+                  value:
+                    message: "No query results for model [Gateway] 01k5s6gm7yy5npyjmdt7s83stcs"
+    delete:
+      summary: Delete a specific gateway for a merchant
+      description: |
+        Soft deletes a specific gateway associated with a merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may delete any gateway.
+        - **MerchantAdmin** roles receive **403**.
+        - **Unauthenticated** users receive **401**.
+
+        **Behavior**
+        - Soft delete Deletes the gateway.
+        - Returns **204 No Content** on success.
+        - Returns **404** if the merchant or gateway does not exist or the gateway does not belong to the merchant.
+        - Access is restricted to gateways belonging to the specified merchant.
+
+        **Validation rules**
+        - `merchant`: required, must be a valid merchant ULID
+        - `gateway`: required, must be a valid gateway ULID that belongs to the merchant
+
+      operationId: deleteGateway
+      tags:
+        - Gateways
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          description: ULID of the merchant
+          schema:
+            type: string
+        - name: gateway
+          in: path
+          required: true
+          description: ULID of the gateway
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Gateway successfully deleted, no content returned
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "403":
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Merchant or Gateway not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                gateway_not_found:
+                  value:
+                    message: "No query results for model [Gateway] 01k5s6gm7yy5npyjmdt7s83stcs"
+
+  /merchants/{merchant}/customers/{customer}/payment_methods:
+    get:
+      summary: List all Payment Methods for a Customer
+      description: |
+        Returns a list of all persisted payment methods for the specified customer under a merchant.
+        Each payment method includes masked account details, type, and audit timestamps.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may view payment methods for any merchant's customer.
+        - **MerchantAdmin**: may view payment methods only for customers of merchants they are associated with.
+        - **MerchantAdmin** accessing payment methods for a customer belonging to an unassigned merchant returns **404**.
+        - **Unauthenticated**: receives **401**.
+
+        **Behavior**
+        - Returns payment methods with masked account details.
+        - If the merchant or customer does not exist or not accessible, returns **404**.
+
+        **Validation rules**
+        - `merchant`: required, must be a valid merchant ULID
+        - `customer`: required, must be a valid customer ULID under the merchant
+      operationId: getAllPaymentMethods
+      tags:
+        - Payment Methods
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: customer
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of payment methods retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethodCollectionResponse"
+              example:
+                data:
+                  - id: "01k5s6gm7yy5npyjmdt7s83stabc"
+                    merchant_id: "01k5s6gm7yy5npyjmdt7s83storg"
+                    customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                    payment_type: "ACH"
+                    account_type: "checking"
+                    account_last4: "*6789"
+                    created_at: "2025-09-29T11:45:23Z"
+                    updated_at: "2025-09-29T11:45:23Z"
+                  - id: "01k5s6gm7yy5npyjmdt7s83stabd"
+                    merchant_id: "01k5s6gm7yy5npyjmdt7s83storg"
+                    customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                    payment_type: "ACH"
+                    account_type: "savings"
+                    account_last4: "*1234"
+                    created_at: "2025-09-29T12:00:00Z"
+                    updated_at: "2025-09-29T12:00:00Z"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+
+        "404":
+          description: Merchant not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k5s6gm7yy5npyjmdt7s83stcs"
+    post:
+      summary: Create a new Payment Method
+      description: |
+        Persists a payment method for a customer and tokenises the sensitive details.
+        The stored payment method can later be referenced in transaction and settlement flows.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create payment methods for any merchant/customer.
+        - **MerchantAdmin**: may create payment methods only for customers of merchants they manage.
+        - **MerchantAdmin** accessing payment methods for a customer belonging to an unassigned merchant returns **404**.
+        - **Unauthenticated**: receives **401**.
+
+        **Behavior**
+        - Sensitive fields such as `account_number` and `routing_number` are never returned in full.
+        - Only masked account details (last 4 digits) are exposed.
+        - Currently, only ACH payment methods are supported.
+        - If the merchant or customer does not exist or not accessible, returns **404**.
+
+        **Validation rules**
+        - `payment_type`: required, must be `ACH`
+        - `account_type`: required, must be `checking` or `savings`
+        - `account_number`: required, digits only, 6-17 characters
+        - `routing_number`: required, 9 digits, must pass ABA checksum validation
+      operationId: postPaymentMethods
+      tags:
+        - Payment Methods
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: customer
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payment_type:
+                  type: string
+                  enum: [ACH]
+                  description: Type of payment (currently only ACH is supported)
+                account_type:
+                  type: string
+                  enum: [checking, savings]
+                  description: Account type
+                account_number:
+                  type: string
+                  minLength: 6
+                  maxLength: 17
+                  description: Bank account number, digits only
+                routing_number:
+                  type: string
+                  description: Required for ACH, 9 digits with ABA checksum
+              required:
+                - payment_type
+                - account_type
+                - account_number
+                - routing_number
+            examples:
+              example-request:
+                summary: Example request body
+                value:
+                  payment_type: "ACH"
+                  account_type: "checking"
+                  account_number: "123456789"
+                  routing_number: "011000015"
+      responses:
+        "201":
+          description: Payment method persisted and tokenised successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethodResource"
+              examples:
+                example-success:
+                  summary: Example Payment Method
+                  value:
+                    data:
+                      id: "01k5s6gm7yy5npyjmdt7s83stabc"
+                      merchant_id: "01k5s6gm7yy5npyjmdt7s83stcd"
+                      customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                      account_last4: "*6789"
+                      payment_type: "ACH"
+                      account_type: "checking"
+                      created_at: "2025-09-29T11:45:23Z"
+                      updated_at: "2025-09-29T11:45:23Z"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant or customer not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k5s6gm7yy5npyjmdt7s83stcs"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Missing required fields
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      account_number:
+                        - "The account number field is required."
+                      account_type:
+                        - "The account type field is required."
+                      payment_type:
+                        - "The payment type field is required."
+                      routing_number:
+                        - "The routing number field is required."
+                invalid_routing:
+                  summary: Invalid ACH routing number
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      routing_number:
+                        - "The routing number must be 9 digits."
+                        - "The routing number failed checksum validation."
+                invalid_account_number:
+                  summary: Invalid account number format
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      account_number:
+                        - "The account number field must be between 6 and 17 digits."
+                invalid_payment_type:
+                  summary: Unsupported payment type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_type:
+                        - "The selected payment type is invalid. Only 'ACH' is supported."
+                invalid_account_type:
+                  summary: Unsupported account type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      account_type:
+                        - "The selected account type is invalid. Only 'checking' or 'savings' are supported."
+
+  /merchants/{merchant}/customers/{customer}/payment_methods/{payment_methods}:
+    get:
+      summary: Get a Payment Method
+      description: |
+        Retrieves details of a specific payment method for a customer under a merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may view payment methods for any merchant and customer.
+        - **MerchantAdmin**: may view payment methods only for merchants they are associated with.
+        - **MerchantAdmin** accessing payment methods for a customer belonging to an unassigned merchant returns **404**.
+        - **Unauthenticated**: receives **401**.
+
+        **Behavior**
+        - Sensitive banking details are never returned.
+        - Only masked account information (last 4 digits) is exposed.
+        - If the merchant, customer, or payment method does not exist or is inaccessible,
+          the request returns **404**.
+      operationId: getPaymentMethods
+      tags:
+        - Payment Methods
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: customer
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: paymentMethod
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment method details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethodResource"
+              examples:
+                example-success:
+                  summary: Example Payment Method
+                  value:
+                    data:
+                      id: "01k5s6gm7yy5npyjmdt7s83stabc"
+                      merchant_id: "01k5s6gm7yy5npyjmdt7s83storg"
+                      customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                      payment_type: "ACH"
+                      account_type: "checking"
+                      account_last4: "*6789"
+                      created_at: "2025-09-29T11:45:23Z"
+                      updated_at: "2025-09-29T11:45:23Z"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k5s6gm7yy5npyjmdt7s83stcs"
+                payment_method_not_found:
+                  value:
+                    message: "No query results for model [PaymentMethod] 01k5s6gm7yy5npyjmdt7s83stcs"
+    delete:
+      summary: Delete a Payment Method
+      description: |
+        Deletes (or deactivates) a specific payment method for a customer under a merchant.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may delete payment methods for any merchant and customer.
+        - **MerchantAdmin**: may delete payment methods only for merchants they manage.
+        - **MerchantAdmin** accessing payment methods for a customer belonging to an unassigned merchant returns **404**.
+        - **Unauthenticated**: receives **401**.
+
+        **Behavior**
+        - Once deleted, the payment method token can no longer be used in transactions.
+        - The operation returns no response body on success.
+        - If the merchant, customer, or payment method does not exist or is inaccessible,
+          the request returns **404**.
+      operationId: getPaymentMethods
+      tags:
+        - Payment Methods
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: customer
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: paymentMethod
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Payment method deleted successfully (no content returned)
+        "404":
+          description: Merchant not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k5s6gm7yy5npyjmdt7s83stcs"
+                payment_method_not_found:
+                  value:
+                    message: "No query results for model [PaymentMethod] 01k5s6gm7yy5npyjmdt7s83stcs"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+
+  /merchants/{merchant}/customers/{customer}/transactions:
+    post:
+      summary: Creata a new transaction to be settled
+      description: |
+        Creates a transaction that will be settled in the next settlement run. The merchant must have an active or sandbox gateway available.
+
+        Transactions can be created using either:
+        - Full payment method details (`payment_type`, `account_type`, `account_number`, `routing_number`)
+        - A **tokenized payment method** reference (`payment_method.id`) belonging to the customer.
+
+        **Important:** The transaction may still be **pending**, **declined**, or in **error** state internally.
+        Poll the transaction status via job queue to confirm final settlement.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may create transactions for any merchant/customer.
+        - **MerchantAdmin**: may create transactions only for customers of merchants they manage.
+        - **MerchantAdmin** accessing a customer belonging to an unassigned merchant receives **404**.
+        - **Unauthenticated users** receive **401**.
+
+        **Behavior**
+        - Payment method sensitive fields (`account_number`, `routing_number`) are never returned in full.
+        - Only masked account details (last 4 digits) are exposed.
+        - Only ACH payment methods are supported.
+        - If the merchant, customer, or payment method does not exist or is inaccessible, returns **404**.
+
+        **Validation rules**
+        - `amount`: required, integer ≥ 1
+        - `transaction_type`: required, must be `credit` or `debit`
+        - `payment_method`: required
+            - `payment_type`: required if `id` not provided, must be `ACH`
+            - `account_type`: required if `id` not provided, must be `checking` or `savings`
+            - `account_number`: required if `id` not provided, digits only, 6-17 characters
+            - `routing_number`: required if `id` not provided, 9 digits, must pass ABA checksum
+            - `id`: optional, mutually exclusive with full payment method details
+
+      operationId: createTransaction
+      tags:
+        - Transactions
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: customer
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreTransactionRequest"
+            examples:
+              credit_w_payment_literal:
+                summary: Credit
+                value:
+                  amount: 150012
+                  transaction_type: credit
+                  payment_method:
+                    payment_type: "ACH"
+                    account_type: "checking"
+                    account_number: "123456789"
+                    routing_number: "011000015"
+              debit_w_payment_literal:
+                summary: Debit
+                value:
+                  amount: 150012
+                  transaction_type: debit
+                  payment_method:
+                    payment_type: "ACH"
+                    account_type: "checking"
+                    account_number: "123456789"
+                    routing_number: "011000015"
+              credit_tokenized:
+                summary: Credit with tokenized payment method
+                value:
+                  amount: 150012
+                  transaction_type: credit
+                  payment_method:
+                    id: "01k8rc7e3kefghz63em7m172wx"
+              debit_tokenized:
+                summary: Debit with tokenized payment method
+                value:
+                  amount: 95000
+                  transaction_type: debit
+                  payment_method:
+                    id: "01k8rc7e3kefghz63em7m172wx"
+      responses:
+        "201":
+          description: Transaction successfully created, poll the status endpoint for settlement status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResource"
+              examples:
+                transaction_created:
+                  summary: Transaction created (Payment method literal)
+                  value:
+                    data:
+                      id: 01k5s6gm7yy5npyjmdt7s83abcd
+                      amount: 150012
+                      transaction_type: debit
+                      currency: USD
+                      gateway_id: 01k5s6gm7yy5npyjmdt7s83defg
+                      payment_method:
+                        merchant_id: "01k5s6gm7yy5npyjmdt7s83stcd"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        account_last4: "6789"
+                        payment_type: "ACH"
+                        account_type: "checking"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant or customer not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k5s6gm7yy5npyjmdt7s83stcs"
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                missing_fields:
+                  summary: Missing required fields
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      amount:
+                        - "The amount field is required."
+                      transaction_type:
+                        - "The transaction type field is required."
+                      payment_method:
+                        - "The payment method field is required."
+                      payment_method.payment_type:
+                        - "The payment method.payment type field is required when payment method.id is not present."
+                      payment_method.account_type:
+                        - "The payment method.account type field is required when payment method.id is not present."
+                      payment_method.account_number:
+                        - "The payment method.account number field is required when payment method.id is not present."
+                      payment_method.routing_number:
+                        - "The payment method.routing number field is required when payment method.id is not present."
+                invalid_routing:
+                  summary: Invalid ACH routing number
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      routing_number:
+                        - "The routing number must be 9 digits."
+                        - "The routing number failed checksum validation."
+                invalid_account_number:
+                  summary: Invalid account number format
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_method.account_number:
+                        - "The payment method.account number field must be between 6 and 17 digits."
+                invalid_payment_type:
+                  summary: Unsupported payment type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_method.payment_type:
+                        - "The selected payment method.payment type is invalid."
+                invalid_account_type:
+                  summary: Unsupported account type
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_method.account_type:
+                        - "The selected payment method.account type is invalid."
+                invalid_routing_number:
+                  summary: Unsupported routing number
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      payment_method.routing_number:
+                        - "The payment method.routing number field must be 9 digits."
+                        - "The payment method.routing number field must be 9 digits."
+                ach_not_supported:
+                  summary: The doesn't support ACH.
+                  value:
+                    message: "The request was invalid."
+                    errors:
+                      account_type:
+                        - "The selected merchant doesn't support ACH."
+  /merchants/{merchant}/customers/{customer}/transactions/{transaction}:
+    get:
+      summary: Get a Transaction
+      description: |
+        Retrieves a specific transaction for a given merchant and customer.
+
+        This endpoint returns the details of a single transaction identified by
+        `{transaction}`, scoped to the provided `{merchant}` and `{customer}`.
+
+        **Authorization rules**
+        - **GlobalSuperAdmin**: may retrieve transactions for **any merchant**.
+        - **MerchantAdmin**: may retrieve transactions **only for merchants they are assigned to**.
+        - If the merchant, customer, or transaction does not exist or is inaccessible, returns **404**.
+        - **Unauthenticated** users receive **401 Unauthorized**.
+
+        **Response behavior**
+        - Returns a single transaction object on success.
+        - The response body is wrapped in a `data` object.
+        - Internal fields such as `customer_id` are omitted from the response.
+        - The transaction may be returned in a non-final state (e.g. `pending`).
+
+        **Validation**
+        - All path parameters are required.
+        - Invalid or non-existent merchant, customer, or transaction IDs return **404 Not Found**.
+
+        **Notes**
+        - Transactions may not be finalized at the time of retrieval.
+          The state field reflects the current processing status.
+      operationId: getTransaction
+      tags:
+        - Transactions
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: customer
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: transaction
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Transaction details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResource"
+              examples:
+                example-success:
+                  summary: Example Transaction
+                  value:
+                    data:
+                      id: "01k95eawabr0ec8g0ss5qqkjk8"
+                      amount: "880281.27"
+                      currency: "usd"
+                      transaction_type: "credit"
+                      created_at: "2025-11-03T18:05:42.000000Z"
+                      updated_at: "2025-11-03T18:05:42.000000Z"
+                      transaction_state:
+                        state: "pending"
+                        message: "Pending processing"
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+        "404":
+          description: Merchant, customer, or transaction not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k95e67wk22v09cc443ny3wxb"
+                customer_not_found:
+                  value:
+                    message: "No query results for model [Customer] 01k95e67xva88afgee3m54r0rd"
+                transaction_not_found:
+                  value:
+                    message: "No query results for model [Transaction] 01k95e6854e88n6ev23cd7f046"
+
+  /merchants/{merchant}/transactions:
+    get:
+      summary: List transactions for a merchant
+      description: |
+        Returns a paginated list of transactions belonging to the specified merchant.
+
+        **Authorization rules**
+        - **Global SuperAdmin**: may list transactions for **any merchant**.
+        - **MerchantAdmin**: may list transactions **only for merchants they manage**.
+        - **Unauthenticated** users receive **401**.
+        - **Authenticated but unauthorized** users receive **404** (to avoid leaking merchant existence).
+        - If the merchant does not exist, returns **404**.
+
+        **Query behavior**
+        - Results are ordered by **`created_at` descending** (most recent first)
+        - Supports pagination using `page` and `size`
+          - Default page size: **50**
+          - Maximum page size: **100**
+        - Supports filtering by:
+          - **created_from** (inclusive)
+          - **created_to** (inclusive, defaults to end of current day if omitted)
+          - **state** (comma-separated list of transaction states)
+
+        **Validation rules**
+        - `page`: integer, min 1
+        - `size`: integer, min 1, max 100
+        - `created_from`: valid date
+        - `created_to`: valid date
+        - `state`: comma-separated list where each value must match a valid TransactionStatus
+        - Invalid query parameters return **422 Unprocessable Entity**
+
+      tags: [ Transactions ]
+      parameters:
+        - name: merchant
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Page"
+        - name: size
+          in: query
+          required: false
+          description: Number of results per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+            example: 20
+        - name: created_from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2025-11-01T00:00:00Z"
+          description: Return transactions on or after this timestamp (inclusive).
+        - name: created_to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2025-11-10T23:59:59Z"
+          description: Return transactions on or before this timestamp (inclusive).
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Comma-separated list of transaction states (`pending`, `error`, `declined`)
+
+      responses:
+        "200":
+          description: Transactions listed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current_page:
+                    type: integer
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TransactionResource"
+                  first_page_url:
+                    type: string
+                  last_page:
+                    type: integer
+                  last_page_url:
+                    type: string
+                  next_page_url:
+                    type: string
+                    nullable: true
+                  prev_page_url:
+                    type: string
+                    nullable: true
+                  path:
+                    type: string
+                  per_page:
+                    type: integer
+                  from:
+                    type: integer
+                    nullable: true
+                  to:
+                    type: integer
+                    nullable: true
+                  total:
+                    type: integer
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        url:
+                          type: string
+                          nullable: true
+                        label:
+                          type: string
+                        active:
+                          type: boolean
+                        page:
+                          type: integer
+              examples:
+                default:
+                  summary: Page 2, size 50, filtered by state & date
+                  value:
+                    current_page: 2
+                    data:
+                      - id: "01k95eawabr0ec8g0ss5qqkjk8"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 880281
+                        currency: "USD"
+                        transaction_type: "credit"
+                        created_at: "2025-11-03T18:05:42.000000Z"
+                        updated_at: "2025-11-03T18:05:42.000000Z"
+                        transaction_state:
+                          state: "pending"
+                          message: "Pending processing"
+                      - id: "01k95ebxabr0ec8g0ss5qqkjk9"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 50000
+                        currency: "USD"
+                        transaction_type: "debit"
+                        created_at: "2025-11-02T15:30:10.000000Z"
+                        updated_at: "2025-11-02T15:30:10.000000Z"
+                        transaction_state:
+                          state: "declined"
+                          message: "Payment declined"
+                    first_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                    last_page: 3
+                    last_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=3"
+                    next_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=3"
+                    prev_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                    path: "https://modern.coreaccept.com/merchants/01XYZ/transactions"
+                    per_page: 50
+                    from: 51
+                    to: 100
+                    total: 120
+                    links:
+                      - url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                        label: "1"
+                        active: false
+                        page: 1
+                      - url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=2"
+                        label: "2"
+                        active: true
+                        page: 2
+                      - url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=3"
+                        label: "3"
+                        active: false
+                        page: 3
+                      - url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=3"
+                        label: "Next &raquo;"
+                        active: false
+                        page: 3
+                filter_by_state_only:
+                  summary: Page 1, size 50, filtered by state = pending
+                  value:
+                    current_page: 1
+                    data:
+                      - id: "01k96abxabr0ec8g0ss5qqkjk2"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 320000
+                        currency: "USD"
+                        transaction_type: "credit"
+                        created_at: "2025-11-04T08:15:20.000000Z"
+                        updated_at: "2025-11-04T08:15:20.000000Z"
+                        transaction_state:
+                          state: "pending"
+                          message: "Pending processing"
+                      - id: "01k96abxabr0ec8g0ss5qqkjk3"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 150000
+                        currency: "USD"
+                        transaction_type: "debit"
+                        created_at: "2025-11-03T10:20:30.000000Z"
+                        updated_at: "2025-11-03T10:20:30.000000Z"
+                        transaction_state:
+                          state: "pending"
+                          message: "Pending processing"
+                    first_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                    last_page: 1
+                    last_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                    next_page_url: null
+                    prev_page_url: null
+                    path: "https://modern.coreaccept.com/merchants/01XYZ/transactions"
+                    per_page: 50
+                    from: 1
+                    to: 2
+                    total: 2
+                    links:
+                      - url: null
+                        label: "&laquo; Previous"
+                        active: false
+                        page: null
+                      - url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                        label: "1"
+                        active: true
+                        page: 1
+                      - url: null
+                        label: "Next &raquo;"
+                        active: false
+                        page: null
+                filter_by_date_range:
+                  summary: Page 1, size 50, filtered by created_from and created_to
+                  value:
+                    current_page: 1
+                    data:
+                      - id: "01k97cdxabr0ec8g0ss5qqkjk5"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 450000
+                        currency: "USD"
+                        transaction_type: "credit"
+                        created_at: "2025-11-01T09:30:00.000000Z"
+                        updated_at: "2025-11-01T09:30:00.000000Z"
+                        transaction_state:
+                          state: "pending"
+                          message: "Pending processing"
+                      - id: "01k97cdxabr0ec8g0ss5qqkjk6"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 120000
+                        currency: "USD"
+                        transaction_type: "debit"
+                        created_at: "2025-11-03T14:45:10.000000Z"
+                        updated_at: "2025-11-03T14:45:10.000000Z"
+                        transaction_state:
+                          state: "declined"
+                          message: "Payment declined"
+                      - id: "01k97cdxabr0ec8g0ss5qqkjk7"
+                        customer_id: "01k5s6gm7yy5npyjmdt7s83stxy"
+                        amount: 300000
+                        currency: "USD"
+                        transaction_type: "credit"
+                        created_at: "2025-11-05T18:20:30.000000Z"
+                        updated_at: "2025-11-05T18:20:30.000000Z"
+                        transaction_state:
+                          state: "error"
+                          message: "Processing error"
+                    first_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                    last_page: 1
+                    last_page_url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                    next_page_url: null
+                    prev_page_url: null
+                    path: "https://modern.coreaccept.com/merchants/01XYZ/transactions"
+                    per_page: 50
+                    from: 1
+                    to: 3
+                    total: 3
+                    links:
+                      - url: null
+                        label: "&laquo; Previous"
+                        active: false
+                        page: null
+                      - url: "https://modern.coreaccept.com/merchants/01XYZ/transactions?page=1"
+                        label: "1"
+                        active: true
+                        page: 1
+                      - url: null
+                        label: "Next &raquo;"
+                        active: false
+                        page: null
+        "422":
+          description: Unprocessable Content - validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              examples:
+                invalid_date:
+                  summary: Invalid date format
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      created_from:
+                        - "The created_from field must be a valid date."
+                invalid_state:
+                  summary: Unsupported state value
+                  value:
+                    message: "The given data was invalid."
+                    errors:
+                      state:
+                        - "Invalid state provided. Supported states: pending, error, declined."
+        "401":
+          description: Unauthorized - missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+
+        "403":
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+
+        "404":
+          description: Merchant not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                merchant_not_found:
+                  value:
+                    message: "No query results for model [Merchant] 01k5s6gm7yy5npyjmdt7s83stcs"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    User:
+      type: object
+      required:
+        - id
+        - api_key
+        - role
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: ulid
+          description: Unique ULID identifier of the identity
+          example: 01F8MECHZX3TBDSZ7XRADM79XV
+        api_key:
+          type: string
+          description: API key for authentication
+        role:
+          type: string
+          description: Role assigned to the User
+          example: MerchantAdmin
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp in UTC with millisecond precision
+          example: 2025-09-22T17:05:31.000000Z
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp in UTC with millisecond precision
+          example: 2025-09-22T17:05:31.000000Z
+    Merchant:
+      type: object
+      required:
+        - id
+        - client_id
+        - name
+        - state
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: ulid
+          description: Unique ULID identifier of the merchant.
+          example: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+        client_id:
+          type: string
+          maxLength: 9
+          description: Unique, human-readable client ID (APG-XXXXX, 5 digits)
+          example: APG-00123
+        name:
+          type: string
+          maxLength: 250
+          description: The merchant name.
+          example: Acme Corp
+        state:
+          type: string
+          description: The merchant state (Inactive/Test/Active/Suspended/Cancelled).
+          example: Inactive
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp in UTC with millisecond precision
+          example: 2025-09-22T17:05:31.000000Z
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp in UTC with millisecond precision
+          example: 2025-09-22T17:05:31.000000Z
+    Customer:
+      type: object
+      required:
+        - id
+        - merchant_id
+        - email
+        - type
+        - created_at
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the customer.
+          example: "01HB5J3K5KZP72GEX1ZAXP0C5R"
+        merchant_id:
+          type: string
+          description: Unique identifier of the merchant this customer belongs to.
+          example: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+        type:
+          type: string
+          enum: [business, individual]
+          description: Type of customer.
+          example: "business"
+        email:
+          type: string
+          format: email
+          description: Customer email address.
+          example: "dan@example.com"
+        phone:
+          type: string
+          description: Contact phone number.
+          example: "+18001234567"
+        street_1:
+          type: string
+          description: Primary street address.
+          example: "123 Elm Street"
+        street_2:
+          type: string
+          nullable: true
+          description: Secondary street information (e.g. suite, unit, apt).
+          example: "Suite 400"
+        city:
+          type: string
+          example: "Springfield"
+        state_province:
+          type: string
+          example: "IL"
+        country:
+          type: string
+          example: "USA"
+        postal_code:
+          type: string
+          example: "62704"
+        created_at:
+          type: string
+          format: date-time
+          example: "2025-09-22T17:05:31.000000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2025-09-22T17:05:31.000000Z"
+      allOf:
+        - oneOf:
+            - description: Business customer fields
+              properties:
+                type:
+                  enum: [business]
+                business_name:
+                  type: string
+                  description: Name of the business.
+                  example: "Acme Corporation"
+            - description: Individual customer fields
+              properties:
+                type:
+                  enum: [individual]
+                first_name:
+                  type: string
+                  example: "Jane"
+                last_name:
+                  type: string
+                  example: "Doe"
+          discriminator:
+            propertyName: type
+    Gateway:
+      type: object
+      required:
+        - id
+        - merchant_id
+        - payment_type
+        - gateway_adapter
+        - status
+        - created_at
+        - updated_at
+        - deleted_at
+      properties:
+        id:
+          type: string
+          format: ulid
+          example: "01K1BX9PZ6V8WJ0C1A2B3C4D5E"
+        merchant_id:
+          type: string
+          format: ulid
+          example: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+        payment_type:
+          type: string
+          enum: [ACH]
+          example: "ACH"
+        gateway_adapter:
+          type: string
+          example: "Payliance"
+        status:
+          type: string
+          enum: [Active, Inactive, Sandbox]
+          example: "Active"
+        created_at:
+          type: string
+          format: date-time
+          example: "2025-09-22T17:05:31.000000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2025-09-22T17:05:31.000000Z"
+        deleted_at:
+            type: string
+            format: nullable date-time
+            example: null
+
+    PaymentMethod:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID token assigned when persisted
+          example: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+        merchant_id:
+          type: string
+          format: uuid
+          description: UUID of the parent merchant
+          example: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+        customer_id:
+          type: string
+          format: uuid
+          description: UUID of the parent customer
+          example: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+        account_last4:
+          type: string
+          description: Last 4 digits of account number, masked with a leading '*'
+          example: "*1234"
+        payment_type:
+          type: string
+          enum: [ACH]
+          example: "ACH"
+        account_type:
+          type: string
+          enum: [checking, savings]
+          example: "checking"
+        created_at:
+          type: string
+          format: date-time
+          example: "2025-09-22T17:05:31.000000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2025-09-22T17:05:31.000000Z"
+
+    StoreIdentityRequest:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          description: The user role (MerchantAdmin/GlobalSuperAdmin).
+          example: MerchantAdmin
+    StoreMerchantRequest:
+      type: object
+      required:
+        - client_id
+        - name
+        - state
+      properties:
+        client_id:
+          type: string
+          maxLength: 9
+          description: Unique, human-readable client ID (APG-XXXXX, 5 digits)
+          example: APG-00123
+        name:
+          type: string
+          maxLength: 250
+          description: "Name can include letters, numbers, spaces, hyphens, underscores and hashes only."
+          example: Acme Corp
+        state:
+          type: string
+          description: The merchant state (Inactive/Test/Active/Suspended/Cancelled).
+          example: Inactive
+    StoreMerchantsUsersRequest:
+      type: object
+      required:
+        - user_id
+        - merchant_id
+      properties:
+        user_id:
+          type: string
+          example: 01k0wbhdtwjpzxagn0hjdcbbea
+        merchant_id:
+          type: string
+          example: 01k058tr5yvm9gegzkwyqmhct8
+
+    StoreBusinessCustomerRequest:
+      type: object
+      required:
+        - type
+        - business_name
+      properties:
+        type:
+          type: string
+          enum: [business]
+          description: Customer type (must be "business")
+          example: business
+        business_name:
+          type: string
+          description: Business name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+          maxLength: 255
+          example: Acme Corporation
+        email:
+          type: string
+          format: email
+          description: Optional unique email at merchant level
+          maxLength: 255
+          example: contact@acme.com
+        phone:
+          type: string
+          description: Optional contact number for the business
+          maxLength: 20
+          example: +18001234567
+        street_1:
+          type: string
+          description: Street address line 1
+          maxLength: 255
+          example: 123 Elm Street
+        street_2:
+          type: string
+          description: Street address line 2 (optional)
+          maxLength: 255
+          example: Suite 400
+        city:
+          type: string
+          description: City (optional)
+          maxLength: 100
+          example: Springfield
+        state_province:
+          type: string
+          description: State or province (optional)
+          maxLength: 100
+          example: IL
+        country:
+          type: string
+          description: Country (optional)
+          maxLength: 100
+          example: USA
+        postal_code:
+          type: string
+          description: ZIP or postal code (optional, free text)
+          maxLength: 20
+          example: "62704"
+
+    StoreIndividualCustomerRequest:
+      type: object
+      required:
+        - type
+        - last_name
+      properties:
+        type:
+          type: string
+          enum: [individual]
+          description: Customer type (must be "individual")
+          example: individual
+        first_name:
+          type: string
+          description: First name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+          maxLength: 100
+          example: Jane
+        last_name:
+          type: string
+          description: Last name can include letters, numbers, spaces, hyphens, underscores and hashes only.
+          maxLength: 100
+          example: Doe
+        email:
+          type: string
+          format: email
+          description: Optional unique email at merchant level
+          maxLength: 255
+          example: jane.doe@example.com
+        phone:
+          type: string
+          description: Optional contact number for the individual
+          maxLength: 20
+          example: +16475550123
+        street_1:
+          type: string
+          description: Street address line 1
+          maxLength: 255
+          example: 456 Oak Avenue
+        street_2:
+          type: string
+          description: Street address line 2 (optional)
+          maxLength: 255
+          example: Apt 12B
+        city:
+          type: string
+          description: City (optional)
+          maxLength: 100
+          example: Toronto
+        state_province:
+          type: string
+          description: State or province (optional)
+          maxLength: 100
+          example: ON
+        country:
+          type: string
+          description: Country (optional)
+          maxLength: 100
+          example: Canada
+        postal_code:
+          type: string
+          description: ZIP or postal code (optional, free text)
+          maxLength: 20
+          example: "M5H 2N2"
+    StoreGatewayRequest:
+      type: object
+      required:
+        - payment_type
+        - gateway_adapter
+        - credentials
+      properties:
+        payment_type:
+          type: string
+          enum: [ACH]
+          description: Payment type of the gateway
+        gateway_adapter:
+          type: string
+          maxLength: 100
+          description: Gateway adapter can include letters, numbers, spaces, hyphens, underscores and hashes only.
+        credentials:
+          type: object
+          description: Encrypted credentials for the gateway
+          additionalProperties: true
+        status:
+          type: string
+          enum: [Active, Inactive, Sandbox]
+          default: Inactive
+          description: Gateway status
+
+    UserResource:
+      type: object
+      required:
+        - id
+        - role
+      properties:
+        id:
+          type: string
+          format: ulid
+          description: Unique ULID identifier of the identity
+          example: 01F8MECHZX3TBDSZ7XRADM79XV
+        role:
+          type: string
+          description: Role assigned to the identity
+          example: GlobalSuperAdmin
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp in UTC with millisecond precision
+          example: 2025-09-22T17:05:31.000000Z
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp in UTC with millisecond precision
+          example: 2025-09-22T17:05:31.000000Z
+
+    UsersResource:
+      type: object
+      required:
+        - id
+        - role
+      properties:
+        data:
+          $ref: "#/components/schemas/User"
+    MerchantResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/Merchant"
+    MerchantCollectionResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Merchant"
+    MerchantsUsersResponse:
+      type: object
+      required:
+        - identity
+        - merchants
+      properties:
+        user:
+          type: object
+          required:
+            - id
+            - role
+            - created_at
+            - updated_at
+          properties:
+            id:
+              type: string
+              format: ulid
+              description: Unique ULID identifier of the identity
+              example: 01F8MECHZX3TBDSZ7XRADM79XV
+            role:
+              type: string
+              description: Role assigned to the User
+              example: MerchantAdmin
+            created_at:
+              type: string
+              format: date-time
+              description: Creation timestamp in UTC with millisecond precision
+              example: 2025-09-22T17:05:31.000000Z
+            updated_at:
+              type: string
+              format: date-time
+              description: Last update timestamp in UTC with millisecond precision
+              example: 2025-09-22T17:05:31.000000Z
+        merchants:
+          $ref: "#/components/schemas/Merchant"
+    BusinessCustomerResponse:
+      type: object
+      required: [id, type, business_name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: ulid
+          example: 01HB5J3K5KZP72GEX1ZAXP0C5R
+        merchant_id:
+          type: string
+          format: ulid
+          example: 01HB5J2QK5NKZ72YEXT7A12CD4
+        type:
+          type: string
+          enum: [business]
+          example: business
+        business_name:
+          type: string
+          example: Acme Corporation
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: contact@acme.com
+        phone:
+          type: string
+          nullable: true
+          example: +18001234567
+        street_1:
+          type: string
+          nullable: true
+          example: 123 Elm Street
+        street_2:
+          type: string
+          nullable: true
+          example: Suite 400
+        city:
+          type: string
+          nullable: true
+          example: Springfield
+        state_province:
+          type: string
+          nullable: true
+          example: IL
+        country:
+          type: string
+          nullable: true
+          example: USA
+        postal_code:
+          type: string
+          nullable: true
+          example: "62704"
+        created_at:
+          type: string
+          format: date-time
+          example: 2025-09-22T17:05:31.000000Z
+        updated_at:
+          type: string
+          format: date-time
+          example: 2025-09-22T17:05:31.000000Z
+    IndividualCustomerResponse:
+      type: object
+      required: [id, type, last_name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: ulid
+          example: 01HB5J4K6KZP72YEXT7C3XZB12
+        merchant_id:
+          type: string
+          format: ulid
+          example: 01HB5J2QK5NKZ72YEXT7A12CD4
+        type:
+          type: string
+          enum: [individual]
+          example: individual
+        first_name:
+          type: string
+          nullable: true
+          example: Jane
+        last_name:
+          type: string
+          example: Doe
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: jane.doe@example.com
+        phone:
+          type: string
+          nullable: true
+          example: +16475550123
+        street_1:
+          type: string
+          nullable: true
+          example: 456 Oak Avenue
+        street_2:
+          type: string
+          nullable: true
+          example: Apt 12B
+        city:
+          type: string
+          nullable: true
+          example: Toronto
+        state_province:
+          type: string
+          nullable: true
+          example: ON
+        country:
+          type: string
+          nullable: true
+          example: Canada
+        postal_code:
+          type: string
+          nullable: true
+          example: "M5H 2N2"
+        created_at:
+          type: string
+          format: date-time
+          example: 2025-09-22T17:05:31.000000Z
+        updated_at:
+          type: string
+          format: date-time
+          example: 2025-09-22T17:05:31.000000Z
+    CustomerResource:
+      type: object
+      description: Paginated customer list response using Laravel paginator structure.
+      properties:
+        current_page:
+          type: integer
+          example: 1
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Customer"
+        first_page_url:
+          type: string
+          example: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01k5s60xb60n8nrztyxa7hh2xv/customers?page=1"
+        from:
+          type: integer
+          example: 1
+        last_page:
+          type: integer
+          example: 2
+        last_page_url:
+          type: string
+          example: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01k5s60xb60n8nrztyxa7hh2xv/customers?page=2"
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+                nullable: true
+              label:
+                type: string
+              page:
+                type: integer
+                nullable: true
+              active:
+                type: boolean
+        next_page_url:
+          type: string
+          nullable: true
+          example: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01k5s60xb60n8nrztyxa7hh2xv/customers?page=2"
+        path:
+          type: string
+          example: "https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/merchants/01k5s60xb60n8nrztyxa7hh2xv/customers"
+        per_page:
+          type: integer
+          example: 25
+        prev_page_url:
+          type: string
+          nullable: true
+          example: null
+        to:
+          type: integer
+          example: 25
+        total:
+          type: integer
+          example: 30
+    GatewayStoreResource:
+      type: object
+      properties:
+        data:
+          type: object
+          required:
+            - id
+            - merchant_id
+            - payment_type
+            - gateway_adapter
+            - status
+            - created_at
+            - updated_at
+          properties:
+            id:
+              type: string
+              format: ulid
+              example: "01K1BX9PZ6V8WJ0C1A2B3C4D5E"
+            merchant_id:
+              type: string
+              format: ulid
+              example: "01K1BM3QZ6V8WJ0C1A2B3C4D5E"
+            payment_type:
+              type: string
+              enum: [ ACH ]
+              example: "ACH"
+            gateway_adapter:
+              type: string
+              example: "Payliance"
+            status:
+              type: string
+              enum: [ Active, Inactive, Sandbox ]
+              example: "Active"
+            created_at:
+              type: string
+              format: date-time
+              example: "2025-09-22T17:05:31.000000Z"
+            updated_at:
+              type: string
+              format: date-time
+              example: "2025-09-22T17:05:31.000000Z"
+    GatewayResource:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/Gateway"
+    PaymentMethodResource:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/PaymentMethod"
+    PaymentMethodCollectionResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                description: ULID assigned when the payment method is persisted. Returned as token.
+              merchant_id:
+                type: string
+                description: ID of the parent merchant.
+              customer_id:
+                type: string
+                description: ID of the parent customer.
+              payment_type:
+                type: string
+                enum: [ACH] # EFT not supported in MVP
+                description: Type of payment (used for routing)
+              account_type:
+                type: string
+                enum: [checking, savings]
+                description: Account type
+              account_last4:
+                type: string
+                description: Masked account number, only last 4 digits visible, prefixed with '*'
+                example: "*6789"
+              created_at:
+                type: string
+                format: date-time
+                description: Timestamp when the payment method was created
+              updated_at:
+                type: string
+                format: date-time
+                description: Timestamp when the payment method was last updated
+
+    StoreTransactionRequest:
+      required:
+        - amount
+        - transaction_type
+        - payment_method
+      properties:
+        amount:
+          type: number
+          description: >
+            The amount of the transaction in **cents** (integer).
+            For example, $100.00 should be provided as `10000`.
+        transaction_type:
+          type: string
+          enum: [credit, debit]
+          description: Whether this transaction is a credit or debit transaction
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+
+    TransactionResource:
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/StoreTransactionRequest"
+            - type: object
+              properties:
+                id:
+                  type: string
+                  description: The transaction's unique identifier, this can be used to poll for settlement status
+                currency:
+                  type: string
+                  enum: [USD]
+                  description: The currency of the transaction.
+                gateway_id:
+                  type: string
+                  description: The id of the gateway that the transaction was routed through
+                merchant_id:
+                  type: string
+                  description: ID of the parent merchant.
+                customer_id:
+                  type: string
+                  description: ID of the parent customer.
+                created_at:
+                  type: string
+                  format: date-time
+                  description: Timestamp when the payment method was created
+                updated_at:
+                  type: string
+                  format: date-time
+                  description: Timestamp when the payment method was last updated
+
+    ForbiddenError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Invalid ability provided.
+    UnauthorizedError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Unauthenticated.
+    ValidationError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: The given data was invalid.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            test_name:
+              - The test name field is required.
+            unique_number:
+              - The unique number has already been taken.
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+
+  parameters:
+    MerchantId:
+      name: merchant
+      in: path
+      required: true
+      description: The unique identifier of the merchant.
+      schema:
+        type: string
+        example: 01K1BM3QZ6V8WJ0C1A2B3C4D5E
+    Page:
+      name: page
+      in: query
+      required: false
+      description: >
+        Page number of the results to fetch.
+        - Minimum: 1
+        - Maximum: 368,934,881,474,191,033 (calculated as PHP_INT_MAX ÷ per_page, where per_page = 25)
+        - Requesting a page number beyond this maximum will cause PHP to convert the calculated offset to a float,
+          which can lead to incorrect or unexpected pagination results.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+        example: 2
+        maximum: 368934881474191033
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Number of results per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+        example: 20
+    Search:
+      name: search
+      in: query
+      required: false
+      description: >
+        Partial or fuzzy search term to find customers.
+        - Matches **first_name**, **last_name**, **email**, or **business_name**
+        - Case-insensitive
+        - Performs a "contains" match (e.g., `dan` matches `Daniel` or `Sanders`)
+        - If omitted, no search filtering is applied
+      schema:
+        type: string
+        example: dan
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: |
+        Sort order for results. Only **one sort allowed**.
+        Allowed values:
+        - `id_asc`
+        - `id_desc`
+        - `email_asc`
+        - `email_desc`
+        - `first_name_asc`
+        - `first_name_desc`
+        - `last_name_asc`
+        - `last_name_desc`
+      schema:
+        type: string
+        enum:
+          - id_asc
+          - id_desc
+          - email_asc
+          - email_desc
+          - first_name_asc
+          - first_name_desc
+          - last_name_asc
+          - last_name_desc
+        example: email_asc

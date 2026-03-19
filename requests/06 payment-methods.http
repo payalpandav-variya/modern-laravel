@@ -1,0 +1,18 @@
+### Create a payment method for a customer
+POST http://apgm.local:8000/api/v1/merchants/01k6jv7n6dpehma8h6bcqqkqd9/customers/01k6jv7n8tgtdkgpfx2sgx9vpg/payment_methods
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer 1|9suJP8IOFIikVIQ1PjJAZ8p3O9VUOANEUyUust7q0ffbd247
+
+{
+"payment_type": "ACH",
+"account_type": "checking",
+"account_number":12345678900,
+"routing_number":123456780
+}
+
+
+### List Payment method for a customer
+GET http://apgm.local:8000/api/v1/merchants/01k6jv7n6dpehma8h6bcqqkqd9/customers/01k6jv7n8tgtdkgpfx2sgx9vpg/payment_methods
+Content-Type: application/json
+Authorization: Bearer 1|9suJP8IOFIikVIQ1PjJAZ8p3O9VUOANEUyUust7q0ffbd247

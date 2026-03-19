@@ -1,0 +1,4 @@
+### Make sure the API is running
+GET https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/health
+Content-Type: application/json
+Accept: application/json

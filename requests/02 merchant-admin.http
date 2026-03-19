@@ -1,0 +1,17 @@
+
+### Create a Merchant Admin
+POST https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/users
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer 2|PruCDlz3O1Czj7xPtl8kt53KI6qRYmzBGaTQ6fWd64f4944b
+
+{
+  "role": "merchant_admin",
+}
+
+### List
+GET https://apgm-laravel-12-d6584529485c.herokuapp.com/api/v1/users
+
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer 2|PruCDlz3O1Czj7xPtl8kt53KI6qRYmzBGaTQ6fWd64f4944b

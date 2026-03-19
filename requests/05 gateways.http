@@ -1,0 +1,40 @@
+### Create a Gateway for a Merchant
+POST {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/gateways
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "payment_type": "ACH",
+  "gateway_adapter": "payliance",
+  "credentials": {
+    "api_key": "SkRyaWZ0bWllcjptRFVDUVdjNU9BVm1KWklJRFVKNDFmT2phbHBXYjdBV01IRkRtYVc0TGNoUHV4ZnFBa0o5Z2gzT0Jobm1GVWp6VHhwWG9BRVVwU2NuVmk2M2U3a21tWkNtN25CU0dDSVpudW40djI2SE1yRGVPSzhrRGcyNkR3emJLZTZLYkFnNmwrTEgrczJJY3lXbC9mZWUya28xNUd1RldnNHBKd0JoYkF4a1hBc0dNeFZLRW9IOG82VTJZYjNEZ0NmRFF5c29iM2ZMcXcvcENqKzl1dnVsRkoxN0ZvRXZoQ3FmM3V2eGZQRWxLK3ZsajI3dm1ZTk1LY1ptRkw0QkxaVHhFRjRWMDZKQ2N6U292K3VNWWdNbzRNVkFmZz09"
+  },
+  "status": "Sandbox"
+}
+
+### List Gateways for a Merchant
+GET {{baseUrl}}/api/v1/merchants/01k7ky5aqzejzqsa35fy1f7rg9/gateways
+Content-Type: application/json
+Authorization: Bearer 1|kOkBQzS2vswt12lmXG67P700oJWkF0aE0uOLU0M9f9e861ab
+
+### Delete a Gateway
+DELETE {{baseUrl}}/api/v1/merchants/01kchmmp37479bhv13ysyx3c32/gateways/01k7kyge7b72j7eep8f0qm3dtb
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{apiKey}}
+
+### Update a Gateway
+PATCH {{baseUrl}}/api/v1/merchants/01k7ky5aqzejzqsa35fy1f7rg9/gateways/01k5v6sc1vw9prganc0cg47kx6
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer 1|kOkBQzS2vswt12lmXG67P700oJWkF0aE0uOLU0M9f9e861ab
+
+{
+  "payment_type": "EFT",
+  "gateway_adapter": "inhouse",
+  "credentials": {
+    "api_key": "SkRyaWZ0bWllcjptRFVDUVdjNU9BVm1KWklJRFVKNDFmT2phbHBXYjdBV01IRkRtYVc0TGNoUHV4ZnFBa0o5Z2gzT0Jobm1GVWp6VHhwWG9BRVVwU2NuVmk2M2U3a21tWkNtN25CU0dDSVpudW40djI2SE1yRGVPSzhrRGcyNkR3emJLZTZLYkFnNmwrTEgrczJJY3lXbC9mZWUya28xNUd1RldnNHBKd0JoYkF4a1hBc0dNeFZLRW9IOG82VTJZYjNEZ0NmRFF5c29iM2ZMcXcvcENqKzl1dnVsRkoxN0ZvRXZoQ3FmM3V2eGZQRWxLK3ZsajI3dm1ZTk1LY1ptRkw0QkxaVHhFRjRWMDZKQ2N6U292K3VNWWdNbzRNVkFmZz09",
+  },
+  "status": "Active"
+}
